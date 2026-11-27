@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distance Lab · Haptic Lab</title>
+<style>
+:root{color-scheme:dark;--ink:#ecf4fc;--muted:#b0c3d4;--line:#344d65;--hot:#ffab6e;--blue:#79ddff}
+*{box-sizing:border-box}
+body{margin:0;background:#080e16;background-image:radial-gradient(#263748 1px,transparent 1px);background-size:24px 24px;color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:clamp(16px,5vw,52px)}
+header p{color:var(--hot);font:700 .85rem monospace;letter-spacing:.18em;text-transform:uppercase}
+h1{font-size:clamp(2.5rem,7vw,4.5rem);line-height:1;margin:.2em 0}
+h2{font-size:1.25rem;margin:0 0 12px}
+p{margin:.5em 0 1em;color:var(--muted)}
+section{background:#101a27;border:1px solid var(--line);border-radius:15px;padding:clamp(14px,3vw,25px);margin:16px 0;min-width:0}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+.grid section{margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,input,select{font:inherit}
+button,select,input[type=text],input[type=number]{min-height:46px;border:1px solid #597289;border-radius:8px;background:#172638;color:var(--ink);padding:8px 13px}
+button{cursor:pointer}
+button:hover:not(:disabled){background:#29405a}
+button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--hot);border-color:var(--hot);color:#201208;font-weight:750}
+button.primary:hover:not(:disabled){background:#ffc091}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--hot);margin:2px 0}
+input[type=text]{width:100%;font-family:monospace}
+label{display:block;font-weight:650}
+input[type=number]{width:100%}
+.step-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:12px 0}
+[hidden]{display:none!important}
+small{display:block;color:var(--muted);margin:8px 0}
+.reading{font:700 clamp(2rem,7vw,3.4rem) monospace;color:var(--blue);margin:.25em 0}
+meter{display:block;width:100%;height:22px;accent-color:var(--blue)}
+#status{min-height:1.6em;margin:10px 0 0}
+#error{color:#ffbaad;margin:.4em 0}
+@media(max-width:680px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<noscript><p role="alert">Playback needs JavaScript. Download this HTML file and open it directly in your browser.</p></noscript>
+<header><p>Haptic Lab</p><h1>Distance Lab</h1><p>Explore how distance changes intensity through sound and vibration.</p></header>
+<div class="grid">
+<section aria-labelledby="distanceHeading">
+<h2 id="distanceHeading">Distance from the source</h2>
+<label for="distanceMode">Distance input</label>
+<select id="distanceMode"><option value="manual">Distance slider</option><option value="steps">Step count</option></select>
+<div id="manualControls">
+<label for="distance">Distance <span id="distanceText">1×</span></label>
+<input id="distance" type="range" min="1" max="8" step=".25" value="1">
+<div class="row" aria-label="Distance controls" role="group">
+<button id="closer">Closer</button><button id="farther">Farther</button>
+<button data-distance="1" aria-label="Set distance to 1 times the reference distance">1×</button>
+<button data-distance="2" aria-label="Set distance to 2 times the reference distance">2×</button>
+<button data-distance="4" aria-label="Set distance to 4 times the reference distance">4×</button>
+</div>
+</div>
+<div id="stepControls" hidden>
+<div class="step-settings">
+<label>Step length (m)<input id="stepLength" type="number" min=".01" step="any" value=".5" required></label>
+<label>Target step<input id="targetStep" type="number" min="0" max="10" step="1" value="10" required></label>
+<label>Maximum steps<input id="maxSteps" type="number" min="1" step="1" value="10" required></label>
+</div>
+<p id="stepError" role="alert" hidden></p>
+<p id="stepReading" role="status" aria-atomic="true"></p>
+<div class="row" role="group" aria-label="Step counting controls">
+<button id="stepForward">Count a step forward</button>
+<button id="stepBack">Count a step back</button>
+<button id="stepReset">Reset to start</button>
+</div>
+<label><input id="playOnStep" type="checkbox"> Play after each step</label>
+<small>Count steps or marked intervals along a straight route. Step 0 is the start. The app uses 1 metre as the reference distance.</small>
+</div>
+</section>
+<section aria-labelledby="intensityHeading">
+<h2 id="intensityHeading">Target intensity</h2>
+<div id="intensity" class="reading" role="status" aria-atomic="true">100%</div>
+<meter id="meter" aria-label="Target intensity" min="0" max="1" value="1">100%</meter>
+<small id="outputNote"></small>
+</section>
+</div>
+<section aria-labelledby="functionHeading">
+<h2 id="functionHeading">Intensity function</h2>
+<label for="formula">I(r)</label>
+<input id="formula" value="1/r^2" type="text" maxlength="120" spellcheck="false" autocomplete="off" aria-describedby="formulaHelp error">
+<small id="formulaHelp"><code>r</code> is distance in multiples of the reference distance. Use numbers, parentheses, and <code>+ − * / ^</code>. Write multiplication as <code>*</code>. An output of 1 is 100%. Playback clamps results to 0–100%.</small>
+<p id="error" role="alert" hidden></p>
+<div class="row" role="group" aria-label="Function presets">
+<button data-formula="1/r^2">Inverse square</button><button data-formula="1/r">Inverse distance</button><button data-formula="1">Constant</button>
+</div>
+</section>
+<section aria-labelledby="playHeading">
+<h2 id="playHeading">Playback</h2>
+<label for="mode">Output</label>
+<select id="mode"><option value="sound">Sound</option><option value="vibration">Vibration</option><option value="both">Sound and vibration</option></select>
+<label for="volume">Tone volume</label>
+<input type="range" id="volume" min="0" max="100" value="30">
+<div class="row">
+<button class="primary" id="play" disabled>Play sample</button><button id="stop" disabled>Stop</button>
+<button id="testOutput" disabled>Test output at 100%</button>
+<button id="compare" disabled>Compare 1× and 2×</button><button id="speak" disabled>Speak reading</button>
+</div>
+<p id="status" role="status" aria-atomic="true">Open this file directly in a browser to enable playback.</p>
+<small id="support"></small>
+<small>A fixed-pitch tone uses the square root of the intensity for its amplitude. Vibration uses the target intensity as motor on-time per pulse cycle. The strength you feel depends on the device.</small>
+</section>
+</main>
+<script>
+function compileFormula(source) {
+  const text = source.replaceAll('−', '-');
+  const parts = text.match(/\d+(?:\.\d*)?|\.\d+|r|[+*/^()-]|[^\s]/g) || [];
+  let cursor = 0;
+  function take(token) {
+    if (parts[cursor] !== token) return false;
+    cursor++;
+    return true;
+  }
+  function atom() {
+    if (take('(')) {
+      const inner = sum();
+      if (!take(')')) throw new Error('Close the parenthesis.');
+      return inner;
+    }
+    if (take('r')) return r => r;
+    const token = parts[cursor++];
+    if (!token || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)) {
+      throw new Error('Enter a number, r, or a parenthesised expression.');
+    }
+    return () => Number(token);
+  }
+  function signed() {
+    if (take('+')) return signed();
+    if (take('-')) {
+      const inner = signed();
+      return r => -inner(r);
+    }
+    const base = atom();
+    if (!take('^')) return base;
+    const exponent = signed();
+    return r => base(r) ** exponent(r);
+  }
+  function product() {
+    let result = signed();
+    while (parts[cursor] === '*' || parts[cursor] === '/') {
+      const operator = parts[cursor++];
+      const left = result;
+      const right = signed();
+      result = operator === '*' ? r => left(r) * right(r) : r => left(r) / right(r);
+    }
+    return result;
+  }
+  function sum() {
+    let result = product();
+    while (parts[cursor] === '+' || parts[cursor] === '-') {
+      const operator = parts[cursor++];
+      const left = result;
+      const right = product();
+      result = operator === '+' ? r => left(r) + right(r) : r => left(r) - right(r);
+    }
+    return result;
+  }
+  const evaluate = sum();
+  if (cursor !== parts.length) throw new Error('Use an operator between terms.');
+  return evaluate;
+}
+
+const $ = id => document.getElementById(id);
+const distance = $('distance');
+const formula = $('formula');
+const mode = $('mode');
+const volume = $('volume');
+const Audio = window.AudioContext || window.webkitAudioContext;
+const hasVibration = typeof navigator.vibrate === 'function';
+const hasSpeech = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+const sampleMs = 1600;
+const cycleMs = 400;
+const percent = new Intl.NumberFormat(document.documentElement.lang, {style:'percent', maximumFractionDigits:3});
+let audio;
+let activeTone;
+let timer;
+let run = 0;
+let speechRun = 0;
+let evaluate;
+let target;
+let stepPosition = 0;
+const distanceMode = $('distanceMode');
+const stepLength = $('stepLength');
+const targetStep = $('targetStep');
+const maxSteps = $('maxSteps');
+const metres = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: 3});
+
+function stepSettings() {
+  targetStep.max = maxSteps.validity.valid ? maxSteps.value : '';
+  if (!stepLength.validity.valid || !targetStep.validity.valid || !maxSteps.validity.valid) return null;
+  const length = stepLength.valueAsNumber;
+  const goal = targetStep.valueAsNumber;
+  const limit = maxSteps.valueAsNumber;
+  if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(goal) || !Number.isFinite(length * limit)) return null;
+  return {length, goal, limit};
+}
+
+function stepDistance(settings) {
+  return Math.abs(settings.goal - stepPosition) * settings.length;
+}
+
+function currentDistance() {
+  if (distanceMode.value === 'manual') return Number(distance.value);
+  const settings = stepSettings();
+  return settings ? stepDistance(settings) : null;
+}
+
+function distanceLabel(r) {
+  if (distanceMode.value === 'steps') return metres.format(r) + ' metres';
+  return metres.format(r) + ' times the reference distance';
+}
+
+function intensityAt(r) {
+  const raw = evaluate(r);
+  if (r === 0 && raw === Infinity) return {raw, value: 1};
+  if (!Number.isFinite(raw)) throw new Error('The function must return a finite number at distance ' + r + '×.');
+  return {raw, value: Math.min(1, Math.max(0, raw))};
+}
+
+function update() {
+  const inSteps = distanceMode.value === 'steps';
+  const settings = inSteps ? stepSettings() : null;
+  $('manualControls').hidden = inSteps;
+  $('stepControls').hidden = !inSteps;
+  $('stepError').hidden = !inSteps || Boolean(settings);
+  $('stepError').textContent = inSteps && !settings
+    ? 'Enter a step length of at least 0.01 m, a positive whole maximum, and a whole target step from 0 to that maximum.'
+    : '';
+  if (settings) stepPosition = Math.min(stepPosition, settings.limit);
+  const r = currentDistance();
+  $('stepReading').textContent = settings
+    ? 'Step ' + stepPosition + ' of ' + settings.limit + ' · ' + distanceLabel(r) + ' from the target'
+    : '';
+  $('stepForward').setAttribute('aria-disabled', String(!settings || stepPosition >= settings.limit));
+  $('stepBack').setAttribute('aria-disabled', String(!settings || stepPosition <= 0));
+  $('distanceText').textContent = distance.value + '×';
+  distance.setAttribute('aria-valuetext', distance.value + ' times the reference distance');
+  let message = '';
+  let comparisonValid = false;
+  evaluate = undefined;
+  try {
+    evaluate = compileFormula(formula.value);
+    target = r === null ? undefined : intensityAt(r);
+  } catch (error) {
+    target = undefined;
+    message = error.message;
+  }
+  if (evaluate) {
+    try {
+      intensityAt(1);
+      intensityAt(2);
+      comparisonValid = true;
+    } catch {
+      comparisonValid = false;
+    }
+  }
+  $('error').textContent = message;
+  $('error').hidden = !message;
+  formula.setAttribute('aria-invalid', String(Boolean(message)));
+  $('intensity').textContent = target ? percent.format(target.value) : '—';
+  $('meter').hidden = !target;
+  $('meter').value = target?.value ?? 0;
+  $('outputNote').textContent = !target ? '' : target.raw !== target.value ?
+    (target.raw === Infinity ? 'At the target · output capped at 100%' : 'Function result ' + percent.format(target.raw) + ' · playback clamped') :
+    'Motor on-time ' + percent.format(target.value) + ' per cycle';
+  const available = (mode.value !== 'vibration' && Audio) || (mode.value !== 'sound' && hasVibration);
+  $('play').disabled = !target || !available;
+  $('testOutput').disabled = !available;
+  $('compare').disabled = !comparisonValid || !available;
+  $('compare').title = comparisonValid ? '' : 'Comparison requires finite results at 1× and 2×.';
+  $('speak').disabled = !target || !hasSpeech;
+  $('closer').setAttribute('aria-disabled', String(r <= 1));
+  $('farther').setAttribute('aria-disabled', String(r >= 8));
+}
+
+function silence() {
+  if (hasVibration) navigator.vibrate(0);
+  if (activeTone) {
+    activeTone.disconnect();
+    activeTone = undefined;
+  }
+}
+
+function stop(message = '') {
+  run++;
+  speechRun++;
+  clearTimeout(timer);
+  silence();
+  if (hasSpeech) window.speechSynthesis.cancel();
+  $('stop').disabled = true;
+  $('status').textContent = message;
+}
+
+function vibrationPattern(value) {
+  const on = Math.round(cycleMs * value);
+  if (on === 0) return [];
+  if (on === cycleMs) return [sampleMs];
+  return Array.from({length: sampleMs / cycleMs * 2 - 1}, (_, index) => index % 2 ? cycleMs - on : on);
+}
+
+function playTone(value) {
+  if (!audio || audio.state !== 'running' || value === 0) return;
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  const start = audio.currentTime;
+  const end = start + sampleMs / 1000;
+  oscillator.frequency.value = 440;
+  gain.gain.setValueAtTime(0, start);
+  const amplitude = Math.sqrt(value) * Number(volume.value) / 100 * .2;
+  gain.gain.linearRampToValueAtTime(amplitude, start + .025);
+  gain.gain.setValueAtTime(amplitude, end - .04);
+  gain.gain.linearRampToValueAtTime(0, end);
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start(start);
+  oscillator.stop(end);
+  activeTone = gain;
+}
+
+async function playback(samples) {
+  stop('Starting playback…');
+  const currentRun = run;
+  $('stop').disabled = false;
+  const useSound = mode.value !== 'vibration' && Audio;
+  const useVibration = mode.value !== 'sound' && hasVibration;
+  let audioReady = false;
+  if (useSound) {
+    try {
+      audio ??= new Audio();
+      let timeout;
+      try {
+        await Promise.race([
+          audio.resume(),
+          new Promise(resolve => { timeout = setTimeout(resolve, 1500); })
+        ]);
+        audioReady = audio.state === 'running';
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      audioReady = false;
+    }
+  }
+  if (currentRun !== run) return;
+  if (!audioReady && !useVibration) {
+    stop('Sound could not start in this browser.');
+    return;
+  }
+  let lastStatus = '';
+  function next(index) {
+    silence();
+    const sample = samples[index];
+    if (!sample) {
+      $('status').textContent = 'Playback complete. ' + lastStatus;
+      $('stop').disabled = true;
+      return;
+    }
+    const pattern = vibrationPattern(sample.value);
+    const accepted = !useVibration || !pattern.length || navigator.vibrate(pattern);
+    if (audioReady) playTone(sample.value);
+    const notes = [];
+    if (!accepted) notes.push('The browser declined vibration.');
+    if (useSound && !audioReady) notes.push('Sound is unavailable.');
+    if (audioReady && Number(volume.value) === 0) notes.push('Tone volume is set to zero.');
+    if (sample.value === 0) notes.push('Zero intensity produces no output.');
+    const label = sample.r === undefined ? 'Output test' : distanceLabel(sample.r) + ' from the source';
+    lastStatus = label + ' · ' + percent.format(sample.value) + ' intensity. ' + notes.join(' ');
+    $('status').textContent = 'Playing. ' + lastStatus;
+    timer = setTimeout(() => {
+      silence();
+      if (index + 1 < samples.length) timer = setTimeout(() => next(index + 1), 500);
+      else next(index + 1);
+    }, sampleMs);
+  }
+  next(0);
+}
+
+function refresh() {
+  stop();
+  update();
+}
+function setDistance(value) {
+  distance.value = Math.min(8, Math.max(1, value));
+  refresh();
+}
+$('closer').onclick = () => { if (+distance.value > 1) setDistance(+distance.value - .25); };
+$('farther').onclick = () => { if (+distance.value < 8) setDistance(+distance.value + .25); };
+document.querySelectorAll('[data-distance]').forEach(button => {
+  button.onclick = () => setDistance(Number(button.dataset.distance));
+});
+document.querySelectorAll('[data-formula]').forEach(button => {
+  button.onclick = () => { formula.value = button.dataset.formula; refresh(); };
+});
+function countStep(direction) {
+  const settings = stepSettings();
+  if (!settings) return;
+  const next = Math.min(settings.limit, Math.max(0, stepPosition + direction));
+  if (next === stepPosition) return;
+  stepPosition = next;
+  refresh();
+  if ($('playOnStep').checked && !$('play').disabled) playback([{r: currentDistance(), ...target}]);
+}
+$('stepForward').onclick = () => countStep(1);
+$('stepBack').onclick = () => countStep(-1);
+$('stepReset').onclick = () => { stepPosition = 0; refresh(); };
+for (const input of [distance, formula, mode, volume, distanceMode, stepLength, targetStep, maxSteps]) {
+  input.addEventListener('input', refresh);
+}
+$('play').onclick = () => playback([{r: currentDistance(), ...target}]);
+$('compare').onclick = () => playback([1, 2].map(r => ({r, ...intensityAt(r)})));
+$('testOutput').onclick = () => playback([{value: 1}]);
+$('stop').onclick = () => stop('Stopped.');
+$('speak').onclick = () => {
+  stop();
+  const currentSpeech = speechRun;
+  const phrase = new SpeechSynthesisUtterance(distanceLabel(currentDistance()) + ' from the source. ' +
+    percent.format(target.value) + ' intensity.');
+  phrase.lang = document.documentElement.lang;
+  phrase.onend = phrase.onerror = () => {
+    if (currentSpeech === speechRun) $('stop').disabled = true;
+  };
+  $('stop').disabled = false;
+  window.speechSynthesis.speak(phrase);
+};
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('stop').disabled) stop('Stopped.');
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stop();
+});
+if (!hasVibration) {
+  mode.querySelector('[value=vibration]').disabled = true;
+  mode.querySelector('[value=both]').disabled = true;
+}
+if (!Audio) {
+  mode.querySelector('[value=sound]').disabled = true;
+  mode.querySelector('[value=both]').disabled = true;
+}
+if (!Audio && hasVibration) mode.value = 'vibration';
+$('support').textContent = hasVibration
+  ? 'This browser exposes vibration controls. Try a sample to check the motor.'
+  : 'Vibration is unavailable in this browser. Try Sound with your media volume turned up.';
+update();
+$('status').textContent = 'Ready. Play a sample or test your selected output at 100%.';
+</script>
+</body>
+</html>
